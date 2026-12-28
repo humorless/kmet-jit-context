@@ -3,8 +3,10 @@
  {test {:doc "Unit tests"
         :requires ([clojure.test :as t]
                    [kmet-jit-context.calls-test]
+                   [kmet-jit-context.decide-test]
                    [kmet-jit-context.vendor-test])
         :task (let [{:keys [fail error]} (t/run-tests 'kmet-jit-context.calls-test
+                                                      'kmet-jit-context.decide-test
                                                       'kmet-jit-context.vendor-test)]
                 (System/exit (min 1 (+ fail error))))}
   spike {:doc "Drive a real kmet against a fake model (args: kmet command)"
