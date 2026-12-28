@@ -253,7 +253,8 @@
 
 (defn- tui-report [kmet]
   (with-tui kmet {:rules {"readme.md" readme-rule "notes.md" notes-rule
-                          "broken.md" "---\nmode: nope\n---\nx"}}
+                          "broken.md" "---\nmode: nope\n---\nx"
+                          (str "esc" (char 27) "[31mred.md") "---\nmode: nope\n---\nx"}}
     (fn [{:keys [ask agent project]}]
       (ask "WRITE")
       (send! "/jit-context")
@@ -263,7 +264,8 @@
       (check "the rule that did not"
              (some->> (line-of "notes  user") (re-find #"user.*context")) (screen))
       (check "  is not marked" (not (re-find #"fired" (str (line-of "notes  user")))))
-      (check "the broken file" (shows? "broken.md" "nope") (screen) project))))
+      (check "the broken file" (shows? "broken.md" "nope") (screen) project)
+      (check "a file name cannot send terminal codes" (shows? "esc[31mred.md") (screen)))))
 
 (defn- tui-broken-engine [kmet]
   (with-tui kmet {:src (broken-engine!) :rules {"readme.md" readme-rule}}

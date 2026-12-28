@@ -94,9 +94,15 @@
 
 ;; ---- /jit-context ----
 
+(defn- printable
+  "S without control characters. A cloned project chooses its file names, and
+   they must not reach the terminal as codes."
+  [s]
+  (str/replace s #"\p{Cntrl}" ""))
+
 (defn- section [title lines]
   (when (seq lines)
-    (str title "\n" (str/join "\n" (map #(str "  " %) lines)))))
+    (str title "\n" (str/join "\n" (map #(str "  " (printable %)) lines)))))
 
 (defn- rule-lines [rules session]
   (let [fired (get @delivered session #{})]
