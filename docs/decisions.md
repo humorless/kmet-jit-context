@@ -37,3 +37,9 @@ Not tested: the TUI, `/new`, compaction, several rules, `guard` mode.
 Before: the spike searched `eval` source for `README.md` next to a writing function.
 Decision: parse the source and turn each file or shell call in it into the facts jit-context's engine takes. Copy `rules.clj` from jit-context unchanged, and load it into the Babashka under kmet, not as an extension namespace.
 Reason: command rules are anchored to the start of a command, so they miss `(bash "brepl …")` in raw source, and the search raised false alarms. Of 170 past `eval` calls, 167 parsed, and 223 of 231 file and shell calls had a literal path or command. The engine needs `clj-yaml` and `future`, which kmet v0.6.4 does not give extensions; loaded underneath, the user's five rules matched. The cost is relying on a route kmet does not document. Design: docs/superpowers/specs/2026-12-28-kmet-jit-context-design.md.
+
+## 2026-12-28 — Resolve edamame and cheshire when they are used
+
+Before: the design says kmet shares `edamame.core` with extensions, so `calls.clj` could require it.
+Decision: `calls.clj` reaches edamame and cheshire with `requiring-resolve` at the time of use, as the engine is reached.
+Reason: on kmet v0.6.4 the extension did not load with those requires ("no source for namespace kmet.app.extensions.libs"), and kmet then does not start. The late lookup works under kmet and plain Babashka alike. clj-kondo does not check those two calls; the end-to-end tests do.

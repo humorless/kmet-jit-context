@@ -1,10 +1,11 @@
 (ns kmet-jit-context.calls
   "Turns one kmet tool call into the facts jit-context matches rules against.
-   An eval call is parsed, and each file or shell call in it gives a fact."
+   An eval call is parsed, and each file or shell call in it gives a fact.
+
+   edamame and cheshire are resolved when they are needed: requiring them here
+   keeps kmet v0.6.4 from loading the extension."
   (:require [babashka.fs :as fs]
-            [cheshire.core :as json]
-            [clojure.string :as str]
-            [edamame.core :as e]))
+            [clojure.string :as str]))
 
 (def ^:private head-bytes 8192)
 
@@ -40,11 +41,11 @@
 
 (defn- parse [code]
   (try
-    (e/parse-string-all code {:all true
-                              :read-cond :allow
-                              :features #{:clj :bb}
-                              :auto-resolve (fn [alias] (if (= :current alias) 'user alias))
-                              :readers (fn [_] identity)})
+    ((requiring-resolve 'edamame.core/parse-string-all) code {:all true
+                                                              :read-cond :allow
+                                                              :features #{:clj :bb}
+                                                              :auto-resolve (fn [alias] (if (= :current alias) 'user alias))
+                                                              :readers (fn [_] identity)})
     (catch Exception _ nil)))
 
 (defn- named-string
@@ -93,7 +94,7 @@
 
 (defn- new-texts [edits]
   (let [edits (if (string? edits)
-                (try (json/parse-string edits true) (catch Exception _ nil))
+                (try ((requiring-resolve 'cheshire.core/parse-string) edits true) (catch Exception _ nil))
                 edits)]
     (when (sequential? edits)
       (str/join "\n" (keep #(when (map? %) (arg % :newText :new-text)) edits)))))

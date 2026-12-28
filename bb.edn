@@ -9,9 +9,9 @@
                                                       'kmet-jit-context.decide-test
                                                       'kmet-jit-context.vendor-test)]
                 (System/exit (min 1 (+ fail error))))}
-  spike {:doc "Drive a real kmet against a fake model (args: kmet command)"
-         :requires ([e2e.spike])
-         :task (apply e2e.spike/-main *command-line-args*)}
+  e2e {:doc "Drive a real kmet against a fake model (args: kmet command)"
+       :requires ([e2e.run])
+       :task (apply e2e.run/-main *command-line-args*)}
   vendor {:doc "Copy the rule engine from ../jit-context"
           :requires ([vendor])
           :task (vendor/-main)}
