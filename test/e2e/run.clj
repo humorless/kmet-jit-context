@@ -175,10 +175,113 @@
       {:src (broken-engine!) :rules readme :calls [write-readme]}
       #(and (silent? %) (= "new" (:readme %)) (str/includes? (:output %) "done"))]]))
 
+;; ---- the TUI, in tmux ----
+
+(defn- tmux [& args]
+  (apply p/shell {:out :string :err :string :continue true} "tmux" "-L" "kmet-jit-context-e2e" args))
+
+(defn- screen [] (:out (tmux "capture-pane" "-p" "-J" "-t" "e2e" "-S" "-300")))
+
+(defn- wait-for [label f]
+  (loop [n 150]
+    (or (f)
+        (if (pos? n)
+          (do (Thread/sleep 200) (recur (dec n)))
+          (throw (ex-info (str "timed out waiting for " label) {}))))))
+
+(defn- send! [text]
+  (tmux "send-keys" "-t" "e2e" "-l" text)
+  ;; kmet takes an Enter right after a burst for part of a paste
+  (Thread/sleep 500)
+  (tmux "send-keys" "-t" "e2e" "Enter"))
+
+(def ^:private tui-script
+  {"WRITE" [(ev "(write \"README.md\" \"new\")")]})
+
+(defn- with-tui
+  "Runs (F env) with a TUI open. (:ask env) sends a prompt and returns the tool
+   results of its turn."
+  [kmet options f]
+  (let [turns (atom [])
+        {:keys [port stop]} (llm/start! #(get tui-script %) #(swap! turns conj %))
+        {:keys [agent project]} (setup! port (update options :settings merge only))]
+    (tmux "kill-server")
+    (tmux "new-session" "-d" "-s" "e2e" "-x" "200" "-y" "60" "-c" project
+          "-e" (str "KMET_CODING_AGENT_DIR=" agent) kmet)
+    (try
+      (wait-for "the TUI" #(str/includes? (screen) "fake"))
+      (Thread/sleep 1500)
+      (f {:agent agent
+          :project project
+          :turns turns
+          :ask (fn [prompt]
+                 (let [before (count @turns)
+                       wrote? (fn [t] (and (= prompt (:prompt t))
+                                           (some #(str/includes? % "wrote") (:results t))))]
+                   (send! prompt)
+                   (let [t (wait-for prompt #(some (fn [t] (when (wrote? t) t)) (drop before @turns)))]
+                     ;; let the turn settle
+                     (Thread/sleep 700)
+                     (:results t))))})
+      (catch Exception e
+        (check (ex-message e) false)
+        (println (screen))
+        (println (pr-str @turns)))
+      (finally (tmux "kill-server") (stop)))))
+
+(defn- shows? [& parts]
+  (try (wait-for "the report" #(let [s (screen)] (every? (partial str/includes? s) parts)))
+       (catch Exception _ false)))
+
+(defn- line-of [text] (first (filter #(str/includes? % text) (str/split-lines (screen)))))
+
+(defn- blocked-first? [results] (llm/blocked? (first results)))
+
+(defn- tui-resets [kmet]
+  (with-tui kmet {:rules {"readme.md" readme-rule}}
+    (fn [{:keys [ask]}]
+      (check "first write is blocked" (blocked-first? (ask "WRITE")))
+      (check "second write is not" (not (blocked-first? (ask "WRITE"))))
+      (send! "/new")
+      (Thread/sleep 1500)
+      (check "after /new it is blocked again" (blocked-first? (ask "WRITE")))
+      (check "and then not" (not (blocked-first? (ask "WRITE"))))
+      (send! "/compact keep:1")
+      (wait-for "compaction" #(re-find #"(?i)compacted" (screen)))
+      (Thread/sleep 1500)
+      (check "after compaction it is blocked again" (blocked-first? (ask "WRITE"))))))
+
+(defn- tui-report [kmet]
+  (with-tui kmet {:rules {"readme.md" readme-rule "notes.md" notes-rule
+                          "broken.md" "---\nmode: nope\n---\nx"}}
+    (fn [{:keys [ask agent project]}]
+      (ask "WRITE")
+      (send! "/jit-context")
+      (check "/jit-context names the directories"
+             (shows? (str (fs/path (fs/file-name agent) "jit-rules")) ".claude/jit-rules") (screen))
+      (check "the rule that fired" (some->> (line-of "readme  user") (re-find #"user.*deny-once.*fired")) (screen))
+      (check "the rule that did not"
+             (some->> (line-of "notes  user") (re-find #"user.*context")) (screen))
+      (check "  is not marked" (not (re-find #"fired" (str (line-of "notes  user")))))
+      (check "the broken file" (shows? "broken.md" "nope") (screen) project))))
+
+(defn- tui-broken-engine [kmet]
+  (with-tui kmet {:src (broken-engine!) :rules {"readme.md" readme-rule}}
+    (fn [_]
+      (send! "/jit-context")
+      (check "/jit-context says the engine did not load" (shows? "The rule engine did not load:") (screen)))))
+
 (defn -main [& [kmet]]
-  (println "--print")
-  (doseq [[label options ok?] (print-cases)]
-    (let [result (run-print (or kmet "kmet") options)]
-      (check label (ok? result) result)))
+  (let [kmet (or kmet "kmet")]
+    (println "--print")
+    (doseq [[label options ok?] (print-cases)]
+      (let [result (run-print kmet options)]
+        (check label (ok? result) result)))
+    (println "TUI, resets")
+    (tui-resets kmet)
+    (println "TUI, /jit-context")
+    (tui-report kmet)
+    (println "TUI, broken engine")
+    (tui-broken-engine kmet))
   (println (if (zero? @failures) "all passed" (str @failures " failed")))
   (System/exit (min 1 @failures)))

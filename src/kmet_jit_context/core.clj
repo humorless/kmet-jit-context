@@ -92,11 +92,42 @@
         (or (attempt #(reduce decide/append-text result (keep identity [append late])))
             result)))))
 
+;; ---- /jit-context ----
+
+(defn- section [title lines]
+  (when (seq lines)
+    (str title "\n" (str/join "\n" (map #(str "  " %) lines)))))
+
+(defn- rule-lines [rules session]
+  (let [fired (get @delivered session #{})]
+    (for [{:keys [id layer mode file]} rules]
+      (str id "  " (name layer) "  " (name mode) (when (fired id) "  fired") "  " file))))
+
+(defn- report [engine api]
+  (let [dir (project-dir)
+        ;; what the engine says about rule files is said again by this load
+        _ (swap! messages (partial filterv #(not (str/starts-with? % "jit-context:"))))
+        rules (when engine (attempt #(load-rules engine api dir)))]
+    (->> [(if (seq rules)
+            (section "Rules" (rule-lines rules (session-key)))
+            "No rules.")
+          (section (if engine "Messages" "The rule engine did not load:") @messages)
+          (section "Looked in" [(str (fs/path (:agent-dir api) "jit-rules"))
+                                (str (fs/path dir ".claude" "jit-rules"))])]
+         (remove nil?)
+         (str/join "\n\n"))))
+
 (defn- init [api]
-  (when-let [engine (attempt #(load-engine api))]
-    (ext/on-tool api (fn [op next] (hook engine api op next)))
-    (ext/on-event api :session-compact
-                  (fn [_event _ctx] (swap! delivered dissoc (session-key)) nil)))
+  (let [engine (attempt #(load-engine api))]
+    (when engine
+      (ext/on-tool api (fn [op next] (hook engine api op next)))
+      (ext/on-event api :session-compact
+                    (fn [_event _ctx] (swap! delivered dissoc (session-key)) nil)))
+    (ext/register-command! api
+                           {:name "jit-context"
+                            :description "List your jit rules and which fired in this session"
+                            :handler (fn [_ctx _args]
+                                       (ext/ui-chat-info api "jit-context" (report engine api)))}))
   nil)
 
 (srce/defplugin plugin
