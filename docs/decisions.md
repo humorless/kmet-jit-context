@@ -1,0 +1,39 @@
+# Decisions
+
+## 2026-12-28 — Port jit-context as a kmet extension, matching eval by its source text
+
+Superseded by: 2026-12-28 — Parse eval source into calls, and share the engine unchanged
+
+Before: jit-context runs only as a Claude Code hook. In kmet's eval-only mode every file change happens inside one `eval` call, and it was not known what a hook could still stop.
+
+Decision: build on `ext/on-tool`. For `write` and `edit`, match the path. For `eval`, search the source text before it runs, and when that misses, add the rule to the result if the result lists a matching file.
+
+Reason: a spike on the installed kmet v0.6.4, with one hard-wired README.md rule.
+
+With a fake model (`bb spike`), when the rule reached the model:
+
+| How README.md is written | Rule arrives |
+| --- | --- |
+| `write` or `edit` tool | before the write |
+| `eval` with `write`, `edit`, `spit` or `bash`, path spelled out | before the write |
+| `eval` with `write`, path built up | after the write |
+| `eval` with `spit`, path built up | never |
+| `eval` that reads README.md and writes another file | false alarm, one retry |
+
+With `deepseek/deepseek-v4.1-flash` and the real README rule, asked to write a README for a one-file project:
+
+| Mode | Runs | Held back once | README written |
+| --- | --- | --- | --- |
+| eval-only | 5 | 5 | 5 |
+| direct tools | 5 | 5 | 4 |
+
+- One direct run ended with no README and no output, after the block and one `bash` call. The cause is unknown: `--print` saved no session. It did not happen in 4 more runs.
+- All 9 finished READMEs had a Limits section; none of the 6 written without the extension did.
+
+Not tested: the TUI, `/new`, compaction, several rules, `guard` mode.
+
+## 2026-12-28 — Parse eval source into calls, and share the engine unchanged
+
+Before: the spike searched `eval` source for `README.md` next to a writing function.
+Decision: parse the source and turn each file or shell call in it into the facts jit-context's engine takes. Copy `rules.clj` from jit-context unchanged, and load it into the Babashka under kmet, not as an extension namespace.
+Reason: command rules are anchored to the start of a command, so they miss `(bash "brepl …")` in raw source, and the search raised false alarms. Of 170 past `eval` calls, 167 parsed, and 223 of 231 file and shell calls had a literal path or command. The engine needs `clj-yaml` and `future`, which kmet v0.6.4 does not give extensions; loaded underneath, the user's five rules matched. The cost is relying on a route kmet does not document. Design: docs/superpowers/specs/2026-12-28-kmet-jit-context-design.md.

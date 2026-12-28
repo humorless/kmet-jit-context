@@ -1,0 +1,8 @@
+{:paths ["src" "test"]
+ :tasks
+ {spike {:doc "Drive a real kmet against a fake model (args: kmet command)"
+         :requires ([e2e.spike])
+         :task (apply e2e.spike/-main *command-line-args*)}
+  lint {:doc "clj-kondo and cljfmt"
+        :task (do (shell "clj-kondo --lint src test")
+                  (shell "cljfmt check src test bb.edn"))}}}
