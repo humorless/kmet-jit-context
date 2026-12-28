@@ -43,3 +43,9 @@ Reason: command rules are anchored to the start of a command, so they miss `(bas
 Before: the design says kmet shares `edamame.core` with extensions, so `calls.clj` could require it.
 Decision: `calls.clj` reaches edamame and cheshire with `requiring-resolve` at the time of use, as the engine is reached.
 Reason: on kmet v0.6.4 the extension did not load with those requires ("no source for namespace kmet.app.extensions.libs"), and kmet then does not start. The late lookup works under kmet and plain Babashka alike. clj-kondo does not check those two calls; the end-to-end tests do.
+
+## 2026-12-28 — A rule that fails is left out by itself
+
+Before: the design lets a call through when anything throws before it runs, so one rule with an unreadable `inject-file` silenced every other rule for that call. It also adds a rule's text to `:content`, and reads new text only from `edits`.
+Decision: catch failures per rule and name the rule in `/jit-context`. When another hook stops the call, add the text to its `:reason`. Read a top-level `newText` too.
+Reason: a review reproduced all three on kmet v0.6.4: the good rule never arrived; kmet shows only the reason of a stopped call, so a `context` rule was marked as fired but not seen; and kmet accepts an edit without a list, which got past `content` rules.

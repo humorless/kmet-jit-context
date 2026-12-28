@@ -95,10 +95,10 @@
 ;; ---- /jit-context ----
 
 (defn- printable
-  "S without control characters. A cloned project chooses its file names, and
-   they must not reach the terminal as codes."
+  "S without control and invisible format characters. A cloned project chooses
+   its file names, and they must not reach the terminal as codes."
   [s]
-  (str/replace s #"\p{Cntrl}" ""))
+  (str/replace s #"[\p{Cc}\p{Cf}]" ""))
 
 (defn- section [title lines]
   (when (seq lines)

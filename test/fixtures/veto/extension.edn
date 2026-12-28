@@ -1,0 +1,1 @@
+{:name "veto", :plugin veto.core/plugin, :loader [:sci]}

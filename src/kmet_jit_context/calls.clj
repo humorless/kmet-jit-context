@@ -92,12 +92,16 @@
 
 ;; ---- kmet's tools ----
 
-(defn- new-texts [edits]
-  (let [edits (if (string? edits)
+(defn- new-texts
+  "What an edit puts in the file. kmet also takes one edit without a list."
+  [args]
+  (let [edits (arg args :edits)
+        edits (if (string? edits)
                 (try ((requiring-resolve 'cheshire.core/parse-string) edits true) (catch Exception _ nil))
                 edits)]
-    (when (sequential? edits)
-      (str/join "\n" (keep #(when (map? %) (arg % :newText :new-text)) edits)))))
+    (->> (conj (if (sequential? edits) (vec edits) []) args)
+         (keep #(when (map? %) (arg % :newText :new-text)))
+         (str/join "\n"))))
 
 (defn facts
   "The facts of a tool call, for jit-context.rules/matches?. READ-TEXT? asks for
@@ -106,7 +110,7 @@
   (->> (case tool-name
          "read" [(path-fact "Read" (arg args :path) nil opts)]
          "write" [(path-fact "Write" (arg args :path) (str (arg args :content)) opts)]
-         "edit" [(path-fact "Edit" (arg args :path) (new-texts (arg args :edits)) opts)]
+         "edit" [(path-fact "Edit" (arg args :path) (new-texts args) opts)]
          "bash" [(shell-fact (arg args :command))]
          ("eval" "codemode") (code-facts args opts)
          nil)

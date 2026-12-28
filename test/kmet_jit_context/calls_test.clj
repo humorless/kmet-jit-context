@@ -25,6 +25,11 @@
   (is (= "/w/a.md" (:path (first (facts "write" {:path "./docs/../a.md" :content "x"})))))
   (is (= (str (fs/path (fs/home) "a.md")) (:path (first (facts "write" {:path "~/a.md" :content "x"}))))))
 
+(deftest an-edit-without-a-list
+  (is (= [{:tool "Edit" :path "/w/a.md" :text "n"}]
+         (facts "edit" {:path "a.md" :oldText "o" :newText "n"})
+         (facts "edit" {:path "a.md" :old-text "o" :new-text "n"}))))
+
 (deftest every-fact-knows-where-it-is
   (is (= [{:cwd "/w/sub" :project-dir "/w"}]
          (map #(select-keys % [:cwd :project-dir])

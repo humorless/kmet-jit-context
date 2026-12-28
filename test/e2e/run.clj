@@ -32,7 +32,7 @@
 
 (defn setup!
   "RULES is {file-name content}, or a function that fills the agent directory."
-  [port {:keys [settings rules src]}]
+  [port {:keys [settings rules src veto?]}]
   (let [dir (fs/create-temp-dir {:prefix "kmet-jit-context"})
         agent (str (fs/create-dirs (fs/path dir "agent")))
         project (str (fs/create-dirs (fs/path dir "project")))]
@@ -44,7 +44,11 @@
           (doseq [[file content] rules] (spit (str (fs/path agent "jit-rules" file)) content))))
     (spit (str project "/README.md") "old")
     (spit (str project "/notes.md") "old")
-    (spit (str agent "/patch.edn") (pr-str {:rows [{:id :ext/jit-context :plugin :ext/jit-context}]}))
+    (when veto?
+      (fs/create-sym-link (fs/path agent "extensions" "veto") (fs/path root "test/fixtures/veto")))
+    (spit (str agent "/patch.edn")
+          (pr-str {:rows (for [id (cond-> [:ext/jit-context] veto? (conj :ext/veto))]
+                           {:id id :plugin id})}))
     (spit (str agent "/settings.edn") (pr-str (merge {:provider :fake :model "fake"} settings)))
     (spit (str agent "/models.edn")
           (pr-str {:providers {:fake {:name "Fake" :api :openai-completions :api-key "none"
@@ -144,6 +148,11 @@
       {:rules {"notes.md" notes-rule} :calls [["edit" {:path "notes.md" :edits [{:oldText "nope" :newText "x"}]}]]}
       #(let [[a] (texts %)]
          (and (re-find #"(?s)\S.*\n\n# CONTEXT notes" a) (= "old" (:notes %))))]
+     ["context: another hook stops the call"
+      {:veto? true :rules {"notes.md" notes-rule}
+       :calls [["write" {:path "notes.md" :content "1"}] ["write" {:path "notes.md" :content "2"}]]}
+      #(let [[a] (texts %)]
+         (and (str/includes? a "VETOED") (str/includes? a "# CONTEXT notes") (= "2" (:notes %))))]
      ["context: by the content of a file read in eval"
       {:settings only :rules {"content.md" content-rule}
        :calls [(ev "(spit \"secret.txt\" \"SECRET-WORD\")") (ev "(count (slurp \"secret.txt\"))")]}
@@ -171,6 +180,17 @@
                         (str (rule "deny-once" "Write" "globs: [\"**/README.md\"]" (str "inject-file: " locked "\n")) "# RULE"))))
        :calls [write-readme]}
       #(and (silent? %) (= "new" (:readme %)))]
+     ["and does not silence a good rule"
+      {:rules (fn [agent]
+                (fs/create-dirs (fs/path agent "jit-rules"))
+                (let [locked (str agent "/locked.md")]
+                  (spit locked "secret")
+                  (fs/set-posix-file-permissions locked "---------")
+                  (spit (str agent "/jit-rules/readme.md") readme-rule)
+                  (spit (str agent "/jit-rules/bad.md")
+                        (str (rule "deny-once" "Write" "globs: [\"**/README.md\"]" (str "inject-file: " locked "\n")) "# RULE"))))
+       :calls [write-readme]}
+      before?]
      ["an engine that does not load: kmet still works"
       {:src (broken-engine!) :rules readme :calls [write-readme]}
       #(and (silent? %) (= "new" (:readme %)) (str/includes? (:output %) "done"))]]))
@@ -254,7 +274,8 @@
 (defn- tui-report [kmet]
   (with-tui kmet {:rules {"readme.md" readme-rule "notes.md" notes-rule
                           "broken.md" "---\nmode: nope\n---\nx"
-                          (str "esc" (char 27) "[31mred.md") "---\nmode: nope\n---\nx"}}
+                          (str "esc" (char 27) "[31mred.md") "---\nmode: nope\n---\nx"
+                          (str "nel" (char 155) "31mred.md") "---\nmode: nope\n---\nx"}}
     (fn [{:keys [ask agent project]}]
       (ask "WRITE")
       (send! "/jit-context")
@@ -265,7 +286,7 @@
              (some->> (line-of "notes  user") (re-find #"user.*context")) (screen))
       (check "  is not marked" (not (re-find #"fired" (str (line-of "notes  user")))))
       (check "the broken file" (shows? "broken.md" "nope") (screen) project)
-      (check "a file name cannot send terminal codes" (shows? "esc[31mred.md") (screen)))))
+      (check "a file name cannot send terminal codes" (shows? "esc[31mred.md" "nel31mred.md") (screen)))))
 
 (defn- tui-broken-engine [kmet]
   (with-tui kmet {:src (broken-engine!) :rules {"readme.md" readme-rule}}

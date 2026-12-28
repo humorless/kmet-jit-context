@@ -128,7 +128,7 @@ This is the only place that reports problems. If the extension itself fails, you
 
 ## Limits
 
-- **Paths that code computes.** Inside `eval`, only a path or command written out as a string is seen before the call runs. If `write` or `edit` gets a computed path, the rule comes after the write. If `spit` does, it never comes. In 170 of my own past `eval` calls, 223 of 231 file and shell calls had it written out.
+- **Paths that code computes.** Inside `eval`, a path or command is seen before the call runs only when it is a string given directly to `write`, `edit`, `spit`, `read`, `slurp` or `bash`, not through `(fs/file "…")` or `->`. If `write` or `edit` gets a computed path, the rule comes after the write. If `spit` does, it never comes. In 170 of my own past `eval` calls, 223 of 231 file and shell calls had it written out.
 - **Files written by shell commands**, such as `echo x > README.md`, do not match a file rule.
 - **Rules from a cloned repository** put text in front of your agent, as its `AGENTS.md` does. They cannot run commands.
 - **A very slow regular expression** in a rule counts as no match after 100 ms, but goes on using a CPU core until it ends or you quit kmet.

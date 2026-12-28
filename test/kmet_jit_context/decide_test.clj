@@ -101,8 +101,35 @@
   (let [record (new-record)
         broken (assoc engine :render (fn [_ _] (throw (ex-info "unreadable" {}))))]
     (rule! "deny" (on-write "deny-once") "DENY")
-    (is (thrown? Exception (decide/before broken (loaded) [write-md] record)))
+    (binding [*err* (java.io.StringWriter.)]
+      (is (nil? (decide/before broken (loaded) [write-md] record))))
     (is (= #{} @(:state record)))))
+
+(defn- fails-for
+  "The engine, but the text of rule ID cannot be built."
+  [id]
+  (assoc engine :render (fn [rule vars]
+                          (if (= id (:id rule))
+                            (throw (ex-info "unreadable" {}))
+                            (rules/render rule vars)))))
+
+(deftest one-bad-rule-does-not-silence-the-others
+  (let [record (new-record)
+        err (java.io.StringWriter.)]
+    (rule! "bad" (on-write "deny-once") "BAD")
+    (rule! "good" (on-write "deny-once") "GOOD")
+    (rule! "context" (on-write "context") "CONTEXT")
+    (binding [*err* err]
+      (is (= [{:block "GOOD"} {:append "CONTEXT"} nil]
+             (vec (repeatedly 3 #(decide/before (fails-for "bad") (loaded) [write-md] record))))))
+    (is (= #{"good" "context"} @(:state record)))
+    (is (str/includes? (str err) "rule bad: unreadable"))))
+
+(deftest one-bad-guard-does-not-silence-the-others
+  (guard! (free-port))
+  (rule! "deny" (on-write "deny-once") "DENY")
+  (binding [*err* (java.io.StringWriter.)]
+    (is (= {:block "DENY"} (decide/before (fails-for "guard") (loaded) [write-md] (new-record))))))
 
 (deftest lost-claim-is-silent
   (rule! "deny" (on-write "deny-once") "DENY")
@@ -113,4 +140,7 @@
          (decide/append-text {:content "out" :is-error true} "RULE")))
   (is (= {:content [{:type :image :data "…"} {:type :text :text "RULE"}]}
          (decide/append-text {:content [{:type :image :data "…"}]} "RULE")))
-  (is (= "RULE" (str/trim (:content (decide/append-text {} "RULE"))))))
+  (is (= "RULE" (str/trim (:content (decide/append-text {} "RULE")))))
+  ;; kmet shows only the reason of a call that another hook stopped
+  (is (= {:block true :reason "no\n\nRULE"}
+         (decide/append-text {:block true :reason "no"} "RULE"))))
