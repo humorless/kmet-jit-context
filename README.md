@@ -155,9 +155,9 @@ With `inject-file: ~/notes/sql.md` in the frontmatter, the agent gets that file 
 | Place | Applies to |
 | --- | --- |
 | `~/.kmet/agent/jit-rules/` | every project |
-| `<project>/.claude/jit-rules/` | that project |
+| `<project>/.kmet/jit-rules/` | that project |
 
-`<project>` is the directory you started kmet in; the ones above it are not searched. When both places have a rule with the same id, the project's wins. To turn off some of your own rules in a project, list their ids in `<project>/.claude/jit-context.edn`: `{:disable ["readme"]}`.
+`<project>` is the directory you started kmet in; the ones above it are not searched. When both places have a rule with the same id, the project's wins. To turn off some of your own rules in a project, list their ids in `<project>/.kmet/jit-context.edn`: `{:disable ["readme"]}`.
 
 An edited rule applies from the next tool call.
 
@@ -186,7 +186,7 @@ This is the only place that reports problems. If the extension itself fails, you
 
 ## Credits
 
-The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context), my plugin for Claude Code; the `.claude` in the project paths comes from there.
+The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context).
 
 ## Development
 

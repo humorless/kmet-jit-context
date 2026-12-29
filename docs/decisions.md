@@ -49,3 +49,9 @@ Reason: on kmet v0.6.4 the extension did not load with those requires ("no sourc
 Before: the design lets a call through when anything throws before it runs, so one rule with an unreadable `inject-file` silenced every other rule for that call. It also adds a rule's text to `:content`, and reads new text only from `edits`.
 Decision: catch failures per rule and name the rule in `/jit-context`. When another hook stops the call, add the text to its `:reason`. Read a top-level `newText` too.
 Reason: a review reproduced all three on kmet v0.6.4: the good rule never arrived; kmet shows only the reason of a stopped call, so a `context` rule was marked as fired but not seen; and kmet accepts an edit without a list, which got past `content` rules.
+
+## 2026-12-29 — Project rules live in .kmet, not .claude
+
+Before: project rules came from `<project>/.claude/jit-rules/`, because the engine fixes that path and one set then served kmet and Claude Code.
+Decision: read `<project>/.kmet/jit-rules/` and `<project>/.kmet/jit-context.edn` instead. `.claude` is no longer read. The engine stays an unchanged copy: `rule_files.clj` asks it for the user's rules, then adds the project's itself.
+Reason: the two agents need different rules, and kmet keeps a project's settings, skills and extensions in `.kmet/`. The cost is using two private functions of the engine, `read-config` and `drop-disabled`; the copy is pinned by its hash, and the unit tests call both.

@@ -170,6 +170,11 @@
                   (spit (str real "/readme.md") readme-rule)
                   (fs/create-sym-link (fs/path agent "jit-rules") real)))
        :calls [write-readme]} before?]
+     ["a project rule"
+      {:rules (fn [agent]
+                (let [dir (fs/create-dirs (fs/path (fs/parent agent) "project" ".kmet" "jit-rules"))]
+                  (spit (str dir "/readme.md") readme-rule)))
+       :calls [write-readme]} before?]
      ["an inject-file that cannot be read: the call goes through"
       {:rules (fn [agent]
                 (fs/create-dirs (fs/path agent "jit-rules"))
@@ -280,7 +285,7 @@
       (ask "WRITE")
       (send! "/jit-context")
       (check "/jit-context names the directories"
-             (shows? (str (fs/path (fs/file-name agent) "jit-rules")) ".claude/jit-rules") (screen))
+             (shows? (str (fs/path (fs/file-name agent) "jit-rules")) ".kmet/jit-rules") (screen))
       (check "the rule that fired" (some->> (line-of "readme  user") (re-find #"user.*deny-once.*fired")) (screen))
       (check "the rule that did not"
              (some->> (line-of "notes  user") (re-find #"user.*context")) (screen))

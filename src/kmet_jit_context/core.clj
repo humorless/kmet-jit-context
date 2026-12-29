@@ -4,6 +4,7 @@
             [clojure.string :as str]
             [kmet-jit-context.calls :as calls]
             [kmet-jit-context.decide :as decide]
+            [kmet-jit-context.rule-files :as rule-files]
             [kmet.app.extensions.core :as extensions]
             [kmet.extension :as ext]
             [kmet.srce.core :as srce]))
@@ -40,14 +41,17 @@
   ((requiring-resolve 'clojure.core/load-file) (str (:extension-dir api) "/jit_context/rules.clj"))
   (let [engine-fn (fn [sym] @(requiring-resolve (symbol "jit-context.rules" (name sym))))]
     {:load-rules (engine-fn 'load-rules)
+     :load-dir (engine-fn 'load-dir)
+     :read-config (engine-fn 'read-config)
+     :drop-disabled (engine-fn 'drop-disabled)
      :matches? (engine-fn 'matches?)
      :run-check (engine-fn 'run-check)
      :render (engine-fn 'render)}))
 
 (defn- load-rules [engine api project-dir]
-  ((:load-rules engine) {:config-dir (str (:agent-dir api))
-                         :home (str (fs/home))
-                         :project-dir project-dir}))
+  (rule-files/load-rules engine {:agent-dir (str (:agent-dir api))
+                                 :home (str (fs/home))
+                                 :project-dir project-dir}))
 
 ;; ---- what each session has seen ----
 
@@ -119,7 +123,7 @@
             "No rules.")
           (section (if engine "Messages" "The rule engine did not load:") @messages)
           (section "Looked in" [(str (fs/path (:agent-dir api) "jit-rules"))
-                                (str (fs/path dir ".claude" "jit-rules"))])]
+                                (rule-files/project-rules-dir dir)])]
          (remove nil?)
          (str/join "\n\n"))))
 
