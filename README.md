@@ -1,6 +1,6 @@
 # kmet-jit-context
 
-Rules that reach the agent when they apply, for [kmet](https://github.com/kmetia/kmet-agent). A rule is a Markdown file that says when it fires: on a file path, on what a file contains, or on a shell command. The agent gets the text at that moment, and can be held back until it has read it, so you can keep such rules out of `AGENTS.md`.
+A [kmet](https://github.com/kmetia/kmet-agent) extension for just-in-time context: rules that reach the agent when they apply. A rule is a Markdown file that says when it fires: on a file path, on what a file contains, or on a shell command. The agent gets the text at that moment, and can be held back until it has read it, so you can keep such rules out of `AGENTS.md`.
 
 It also works with kmet's `:eval-only true`, where the agent has a single tool and every file change is a piece of Clojure code.
 
@@ -13,15 +13,21 @@ flowchart LR
     D -. "tries again" .-> A
 ```
 
-## Why not put it all in AGENTS.md
+## Why not AGENTS.md or a skill
 
-kmet loads `AGENTS.md` in full, for every session. A rule for one kind of file is then there in every session, where it takes attention from the rules that matter, and the agent still has to remember it when the time comes.
+kmet already has two places for instructions. Each leaves something to the agent:
 
-Keep a rule in `AGENTS.md` when it matters in every session. If you need something the agent cannot get around, use a sandbox: these rules are reminders.
+| Place | When the agent gets the text | What can go wrong |
+| --- | --- | --- |
+| `AGENTS.md` | In every session, in full | It takes attention from the rules that matter now, and the agent has to remember it when the time comes |
+| A skill | When the agent decides to load it, or you type `/skill:name`; until then it sees only the name and description | The agent has to notice that it applies |
+| A rule here | When a tool call matches | It is only as good as the pattern you write; see [Limits](#limits) |
+
+Keep a rule in `AGENTS.md` when it matters in every session, and use a skill for a longer way of working that no file or command gives away. If you need something the agent cannot get around, use a sandbox: these rules are reminders.
 
 ## Example
 
-This rule holds back the first write to any `README.md`. Save it as `~/.kmet/agent/jit-rules/readme.md`:
+This rule holds back the first write to any `README.md`:
 
 ```markdown
 ---
@@ -45,13 +51,7 @@ Nothing in this call ran.
 Include a section on limits. …
 ```
 
-A longer one to start from is [`examples/writing-readme.md`](examples/writing-readme.md), my own outline for a README. After [installing](#install), copy it and edit it to taste:
-
-```sh
-curl -fsSL -o ~/.kmet/agent/jit-rules/writing-readme.md https://raw.githubusercontent.com/humorless/kmet-jit-context/main/examples/writing-readme.md
-```
-
-I tried that rule with a real model: in 10 of 10 runs it was held back once and then wrote the README, and 9 had the section on limits the rule asks for. That is one task and one small model; see [the runs](docs/real-model-runs.md).
+I tried a longer one, [`examples/writing-readme.md`](examples/writing-readme.md), with a real model: in 10 of 10 runs it was held back once and then wrote the README, and 9 had the section on limits the rule asks for. In an earlier round, none of 6 runs without a rule had one. That is one task and one small model; see [the runs](docs/real-model-runs.md).
 
 ## Install
 
@@ -78,13 +78,16 @@ Needs kmet on Babashka. I tested it with v0.6.4 only. The first line of kmet's s
 
    If the file already has `:rows`, add the inner map to them.
 
-3. Make a directory for your rules, and save one there, such as the one above:
+3. Make a directory for your rules, and put one there. This one is my own outline for a README; edit it to taste:
 
    ```sh
    mkdir -p ~/.kmet/agent/jit-rules
+   curl -fsSL -o ~/.kmet/agent/jit-rules/writing-readme.md https://raw.githubusercontent.com/humorless/kmet-jit-context/main/examples/writing-readme.md
    ```
 
-4. Start kmet again and type `/jit-context`. It lists your rules.
+4. Start kmet again and type `/jit-context`. It lists `writing-readme`.
+
+5. In a project you can experiment in, ask the agent to write a `README.md`. Its first attempt is held back and the next one goes through. `/jit-context` now marks the rule `fired`.
 
 To undo it, take the row out again, then run `kmet remove git:github.com/humorless/kmet-jit-context//src` or delete the `extensions/jit-context` link. Your rules stay where they are.
 
