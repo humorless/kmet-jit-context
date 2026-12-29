@@ -25,7 +25,9 @@ kmet already has two places for instructions. Each leaves something to the agent
 
 Keep a rule in `AGENTS.md` when it matters in every session, and use a skill for a longer way of working that no file or command gives away. If you need something the agent cannot get around, use a sandbox: these rules are reminders.
 
-## Example
+A rule can arrive in two ways, because holding a call back costs the agent a second try. When the agent can still fix things afterwards, the text follows the call's result (`context`). When it has to know before it acts, the call is held back first (`deny-once`).
+
+## Example: a README that follows your outline
 
 This rule holds back the first write to any `README.md`:
 
@@ -63,13 +65,6 @@ Needs kmet on Babashka. I tested it with v0.6.4 only. The first line of kmet's s
    kmet install git:github.com/humorless/kmet-jit-context//src
    ```
 
-   Or, from a checkout, so that your edits apply after a restart:
-
-   ```sh
-   mkdir -p ~/.kmet/agent/extensions
-   ln -s "$PWD/src" ~/.kmet/agent/extensions/jit-context
-   ```
-
 2. Turn it on by adding its row to `~/.kmet/agent/patch.edn`:
 
    ```clojure
@@ -89,7 +84,7 @@ Needs kmet on Babashka. I tested it with v0.6.4 only. The first line of kmet's s
 
 5. In a project you can experiment in, ask the agent to write a `README.md`. Its first attempt is held back and the next one goes through. `/jit-context` now marks the rule `fired`.
 
-To undo it, take the row out again, then run `kmet remove git:github.com/humorless/kmet-jit-context//src` or delete the `extensions/jit-context` link. Your rules stay where they are.
+To undo it, take the row out again, then run `kmet remove git:github.com/humorless/kmet-jit-context//src`. Your rules stay where they are.
 
 ## Write a rule
 
@@ -198,6 +193,15 @@ This is the only place that reports problems. If the extension itself fails, you
 The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context).
 
 ## Development
+
+To run kmet with your checkout, link it instead of installing the package (step 1 of [Install](#install)). Your edits apply when kmet restarts; to undo it, delete the link.
+
+```sh
+mkdir -p ~/.kmet/agent/extensions
+ln -s "$PWD/src" ~/.kmet/agent/extensions/jit-context
+```
+
+The tasks:
 
 ```sh
 bb test     # unit tests
