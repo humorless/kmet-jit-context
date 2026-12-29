@@ -45,7 +45,13 @@ Nothing in this call ran.
 Include a section on limits. …
 ```
 
-I tried a longer rule like this with a real model: in 10 of 10 runs it was held back once and then wrote the README, and 9 had the section the rule asks for. That is one task and one small model; see [the runs](docs/real-model-runs.md).
+A longer one to start from is [`examples/writing-readme.md`](examples/writing-readme.md), my own outline for a README. After [installing](#install), copy it and edit it to taste:
+
+```sh
+curl -fsSL -o ~/.kmet/agent/jit-rules/writing-readme.md https://raw.githubusercontent.com/humorless/kmet-jit-context/main/examples/writing-readme.md
+```
+
+I tried that rule with a real model: in 10 of 10 runs it was held back once and then wrote the README, and 9 had the section on limits the rule asks for. That is one task and one small model; see [the runs](docs/real-model-runs.md).
 
 ## Install
 
