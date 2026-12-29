@@ -15,7 +15,7 @@ flowchart LR
 
 ## Rationale
 
-kmet already has two places for instructions. Each leaves something to the agent:
+kmet has no rules that load for certain files or commands. Its usual places for instructions each leave something to the agent:
 
 | Place | When the agent gets the text | What can go wrong |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ A rule is one `.md` file: frontmatter that says when it fires, then the text the
 | `deny-once` | The first matching call does not run; the next one does |
 | `guard` | The call does not run as long as the rule's check fails |
 
-"Once" starts over after `/new`, after compaction, and when kmet restarts. Subagents that share a session share its record, so a rule reaches only the first of them.
+"Once" starts over after `/new`, after compaction, and when kmet restarts.
 
 ### Say which calls it is for
 
