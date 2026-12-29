@@ -185,12 +185,12 @@ This is the only place that reports problems. If the extension itself fails, you
 - **Paths that code computes.** Inside `eval`, a path or command is seen before the call runs only when it is a string given directly to `write`, `edit`, `spit`, `read`, `slurp` or `bash`, not through `(fs/file "…")` or `->`. If `write` or `edit` gets a computed path, the rule comes after the write. If `spit` does, it never comes. In 170 of my own past `eval` calls, 223 of 231 file and shell calls had it written out.
 - **Files written by shell commands**, such as `echo x > README.md`, do not match a file rule.
 - **Rules from a cloned repository** put text in front of your agent, as its `AGENTS.md` does. They cannot run commands, and `inject-file` cannot reach outside the project.
-- **A very slow regular expression** in a rule counts as no match after 100 ms, but goes on using a CPU core until it ends or you quit kmet.
-- **Loading depends on a detail of kmet.** The rule engine needs libraries that kmet does not give to extensions, so it is loaded into the Babashka underneath. kmet does not document this, and a new version may close it. kmet would then start without rules, and `/jit-context` would say so.
+- **A very slow regular expression** in a rule is stopped after 100 ms and counts as no match. `/jit-context` names the rule.
+- **Loading depends on a detail of kmet.** The rule engine needs a YAML library that kmet does not give to extensions, so it is loaded into the Babashka underneath. kmet does not document this, and a new version may close it. kmet would then start without rules, and `/jit-context` would say so.
 
 ## Credits
 
-The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context).
+The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine started as the one in [jit-context](https://github.com/humorless/jit-context).
 
 ## Development
 
@@ -207,10 +207,9 @@ The tasks:
 bb test     # unit tests
 bb e2e      # a real kmet against a fake model; needs tmux
 bb lint     # clj-kondo and cljfmt
-bb vendor   # copy the rule engine from ../jit-context
 ```
 
-Do not edit `src/jit_context/rules.clj` here: a test compares its hash. Choices and their reasons are in [docs/decisions.md](docs/decisions.md).
+Choices and their reasons are in [docs/decisions.md](docs/decisions.md).
 
 ## License
 

@@ -157,6 +157,11 @@
       {:settings only :rules {"content.md" content-rule}
        :calls [(ev "(spit \"secret.txt\" \"SECRET-WORD\")") (ev "(count (slurp \"secret.txt\"))")]}
       #(str/includes? (second (texts %)) "# CONTEXT content")]
+     ["a runaway regex counts as no match, beside a good rule"
+      {:rules (assoc readme "slow.md" (str (rule "deny-once" "Write" "content: '(a|aa)+\\1b'") "# RULE slow\n"))
+       :calls [["write" {:path "README.md" :content (str/join (repeat 80 "a"))}]]}
+      #(and (str/includes? (first (texts %)) "# RULE readme") (not-any? (fn [t] (str/includes? t "RULE slow")) (texts %))
+            (= (str/join (repeat 80 "a")) (:readme %)))]
      ["two rules in one eval"
       {:settings only
        :rules (assoc readme "notes.md" (str (rule "deny-once" "Write" "globs: [\"**/notes.md\"]") "# RULE notes\n"))

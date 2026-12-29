@@ -35,8 +35,8 @@
 ;; ---- the engine ----
 
 (defn- load-engine
-  "jit-context.rules needs clj-yaml and future, which kmet's extension context
-   lacks, so it is loaded into the Babashka underneath."
+  "jit-context.rules needs clj-yaml, which kmet's extension context lacks, so it
+   is loaded into the Babashka underneath."
   [api]
   ((requiring-resolve 'clojure.core/load-file) (str (:extension-dir api) "/jit_context/rules.clj"))
   (let [engine-fn (fn [sym] @(requiring-resolve (symbol "jit-context.rules" (name sym))))]

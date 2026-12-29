@@ -5,20 +5,17 @@
                    [kmet-jit-context.calls-test]
                    [kmet-jit-context.decide-test]
                    [kmet-jit-context.examples-test]
-                   [kmet-jit-context.rule-files-test]
-                   [kmet-jit-context.vendor-test])
+                   [kmet-jit-context.regex-limit-test]
+                   [kmet-jit-context.rule-files-test])
         :task (let [{:keys [fail error]} (t/run-tests 'kmet-jit-context.calls-test
                                                       'kmet-jit-context.decide-test
                                                       'kmet-jit-context.examples-test
-                                                      'kmet-jit-context.rule-files-test
-                                                      'kmet-jit-context.vendor-test)]
+                                                      'kmet-jit-context.regex-limit-test
+                                                      'kmet-jit-context.rule-files-test)]
                 (System/exit (min 1 (+ fail error))))}
   e2e {:doc "Drive a real kmet against a fake model (args: kmet command)"
        :requires ([e2e.run])
        :task (apply e2e.run/-main *command-line-args*)}
-  vendor {:doc "Copy the rule engine from ../jit-context"
-          :requires ([vendor])
-          :task (vendor/-main)}
   lint {:doc "clj-kondo and cljfmt"
         :task (do (shell "clj-kondo --lint src test")
                   (shell "cljfmt check src test bb.edn"))}}}

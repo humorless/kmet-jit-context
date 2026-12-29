@@ -65,19 +65,30 @@
 
 (def regex-budget-ms 100)
 
+(defn- with-deadline
+  "S as a CharSequence that throws once MS have passed. A match reads its text
+  through charAt, so this stops it; Java's regexes ignore an interrupt."
+  [^String s ms]
+  (let [end (+ (System/currentTimeMillis) ms)]
+    (reify CharSequence
+      (length [_] (.length s))
+      (charAt [_ i]
+        (when (> (System/currentTimeMillis) end)
+          (throw (ex-info (str "timed out after " ms " ms") {})))
+        (.charAt s i))
+      (subSequence [_ start stop] (.subSequence s start stop))
+      (toString [_] s))))
+
 (defn timed-find
-  "re-find with a time limit; nil on timeout, reported on stderr with the rule
-  file. A runaway match keeps its thread, but the hook process exits right
-  after the call, which ends it."
+  "re-find with a time limit. A match that takes too long, or overflows the
+  stack, is reported on stderr with the rule file and counts as none."
   [re s file]
-  (let [f (future (re-find re s))
-        v (deref f regex-budget-ms ::timeout)]
-    (if (= ::timeout v)
-      (do (future-cancel f)
-          (binding [*out* *err*]
-            (println (str "jit-context: regex timed out after " regex-budget-ms " ms in " file ": " re)))
-          nil)
-      v)))
+  (try
+    (re-find re (with-deadline s regex-budget-ms))
+    (catch Throwable e
+      (binding [*out* *err*]
+        (println (str "jit-context: regex " (or (ex-message e) (class e)) " in " file ": " re)))
+      nil)))
 
 ;; ---- named checks ----
 ;; A rule file only selects a check and passes parameters; it never runs a
