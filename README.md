@@ -13,7 +13,7 @@ flowchart LR
     D -. "tries again" .-> A
 ```
 
-## Why not AGENTS.md or a skill
+## Rationale
 
 kmet already has two places for instructions. Each leaves something to the agent:
 
