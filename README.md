@@ -2,7 +2,7 @@
 
 Rules that reach the agent when they apply, for [kmet](https://github.com/kmetia/kmet-agent). A rule is a Markdown file that says when it fires: on a file path, on what a file contains, or on a shell command. The agent gets the text at that moment, and can be held back until it has read it, so you can keep such rules out of `AGENTS.md`.
 
-It reads the same rule files as [jit-context](https://github.com/humorless/jit-context) for Claude Code, so one set serves both agents. It also works with kmet's `:eval-only true`, where the agent has a single tool and every file change is a piece of Clojure code.
+It also works with kmet's `:eval-only true`, where the agent has a single tool and every file change is a piece of Clojure code.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
 
 ## Why not put it all in AGENTS.md
 
-kmet loads `AGENTS.md` and `CLAUDE.md` in full, for every session. A rule for one kind of file is then there in every session, and the agent still has to remember it when the time comes. jit-context's README has [the longer argument](https://github.com/humorless/jit-context#why) and measurements for Claude Code.
+kmet loads `AGENTS.md` in full, for every session. A rule for one kind of file is then there in every session, where it takes attention from the rules that matter, and the agent still has to remember it when the time comes.
 
 Keep a rule in `AGENTS.md` when it matters in every session. If you need something the agent cannot get around, use a sandbox: these rules are reminders.
 
@@ -72,10 +72,10 @@ Needs kmet on Babashka. I tested it with v0.6.4 only. The first line of kmet's s
 
    If the file already has `:rows`, add the inner map to them.
 
-3. Add a rule, such as the one above. If you already have rules for Claude Code, share them:
+3. Make a directory for your rules, and save one there, such as the one above:
 
    ```sh
-   ln -s ~/.claude/jit-rules ~/.kmet/agent/jit-rules
+   mkdir -p ~/.kmet/agent/jit-rules
    ```
 
 4. Start kmet again and type `/jit-context`. It lists your rules.
@@ -84,22 +84,80 @@ To undo it, take the row out again, then run `kmet remove git:github.com/humorle
 
 ## Write a rule
 
-The frontmatter is described in [jit-context's README](https://github.com/humorless/jit-context#writing-a-rule), with [examples to copy](https://github.com/humorless/jit-context/tree/main/examples). In kmet the modes do this:
+A rule is one `.md` file: frontmatter that says when it fires, then the text the agent receives. Its id is the file name without `.md`, or `id:` in the frontmatter.
 
-| Mode | What happens |
+### Choose what happens when it fires
+
+| `mode` | What happens |
 | --- | --- |
 | `context` | The call runs, and the rule text follows its result, once per session |
 | `deny-once` | The first matching call does not run; the next one does |
 | `guard` | The call does not run as long as the rule's check fails |
 
-"Once" starts over after `/new`, after compaction, and when kmet restarts.
+"Once" starts over after `/new`, after compaction, and when kmet restarts. Subagents that share a session share its record, so a rule reaches only the first of them.
 
-Rules live in two places. The project's rule wins when both have the same id:
+### Say which calls it is for
+
+A rule fires when any of its `triggers` matches. Within one trigger, every field must match:
+
+| Field | Matches |
+| --- | --- |
+| `tools` | Required. Any of `Read`, `Write`, `Edit`, `Bash`, with a capital letter. They cover kmet's tools of those names and the same calls inside `eval`; there, `slurp` counts as `Read`, `spit` as `Write`, and `p/shell`, `p/sh` and `p/process` as `Bash` |
+| `globs` | The file's path, ignoring case: relative to the project for a file inside it, absolute for one outside |
+| `content` | A regular expression, searched in the new text for `Write` and `Edit`, and in the first 8 KB of the file for `Read` |
+| `command`, `command-not` | Regular expressions, searched in the shell command. `command-not` rules a command out |
+
+This rule adds its text when the agent reads or changes Clojure code that uses `next.jdbc`:
+
+```markdown
+---
+mode: context
+triggers:
+  - tools: [Read, Edit, Write]
+    globs: ["**/*.clj"]
+    content: 'next\.jdbc'
+---
+# next.jdbc
+
+Pass values as parameters. Never build SQL with `str`.
+```
+
+### Hold a command back until a port answers
+
+A `guard` rule needs a `check`. There is one, `port-open`, which tries a port on your own machine. This rule stops `brepl` while no nREPL is running:
+
+```markdown
+---
+mode: guard
+triggers:
+  - tools: [Bash]
+    command: '^brepl\b'
+check:
+  port-open:
+    port-from:
+      - flag: '-p|--port'
+      - file: .nrepl-port
+      - value: 1667
+---
+# Nothing answers on port {{port}}
+
+Start nREPL first, then try again.
+```
+
+The first source that gives a port is used: the number after a flag in the command, a number in a file, or a fixed value.
+
+### Use a file you already have as the text
+
+With `inject-file: ~/notes/sql.md` in the frontmatter, the agent gets that file instead of the rule's own text, which is used when the file does not exist. A relative path starts at the rule's directory. `inject-file-intro` is put in front of the file's content.
+
+### Choose where the rule applies
 
 | Place | Applies to |
 | --- | --- |
 | `~/.kmet/agent/jit-rules/` | every project |
-| `<project>/.claude/jit-rules/` | that project, in kmet and Claude Code |
+| `<project>/.claude/jit-rules/` | that project |
+
+`<project>` is the directory you started kmet in; the ones above it are not searched. When both places have a rule with the same id, the project's wins. To turn off some of your own rules in a project, list their ids in `<project>/.claude/jit-context.edn`: `{:disable ["readme"]}`.
 
 An edited rule applies from the next tool call.
 
@@ -118,25 +176,17 @@ Messages
 
 This is the only place that reports problems. If the extension itself fails, your tool calls go through as if it were not there.
 
-## Differences from the Claude Code version
-
-- `inject-file: ~/.claude/…` means kmet's agent directory, `~/.kmet/agent/…`. Without a file there, the rule's own text is used.
-- kmet has no `MultiEdit`. Rules that list it still work.
-- Subagents that share a session share its record, so a rule reaches only the first of them.
-- Project rules are looked up in the directory you started kmet in, not in one above it.
-- There is no log file and no bundled rule.
-
 ## Limits
 
 - **Paths that code computes.** Inside `eval`, a path or command is seen before the call runs only when it is a string given directly to `write`, `edit`, `spit`, `read`, `slurp` or `bash`, not through `(fs/file "…")` or `->`. If `write` or `edit` gets a computed path, the rule comes after the write. If `spit` does, it never comes. In 170 of my own past `eval` calls, 223 of 231 file and shell calls had it written out.
 - **Files written by shell commands**, such as `echo x > README.md`, do not match a file rule.
-- **Rules from a cloned repository** put text in front of your agent, as its `AGENTS.md` does. They cannot run commands.
+- **Rules from a cloned repository** put text in front of your agent, as its `AGENTS.md` does. They cannot run commands, and `inject-file` cannot reach outside the project.
 - **A very slow regular expression** in a rule counts as no match after 100 ms, but goes on using a CPU core until it ends or you quit kmet.
 - **Loading depends on a detail of kmet.** The rule engine needs libraries that kmet does not give to extensions, so it is loaded into the Babashka underneath. kmet does not document this, and a new version may close it. kmet would then start without rules, and `/jit-context` would say so.
 
 ## Credits
 
-The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context).
+The idea of just-in-time context comes from Lukas Domagala's talk [Just in Time Context for Agents](https://www.youtube.com/watch?v=_yd3ADQ0xCk). The rule engine is an unchanged copy of the one in [jit-context](https://github.com/humorless/jit-context), my plugin for Claude Code; the `.claude` in the project paths comes from there.
 
 ## Development
 
