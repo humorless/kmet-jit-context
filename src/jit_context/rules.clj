@@ -79,16 +79,40 @@
       (subSequence [_ start stop] (.subSequence s start stop))
       (toString [_] s))))
 
+(defonce ^:private stuck
+  ;; regex text -> the thread it got stuck in; not started again while that runs
+  (atom {}))
+
+(defn- find-in-thread
+  "[:found match], [:failed reason], or nil when RE did not end in time."
+  [re s]
+  (let [result (promise)
+        thread (doto (Thread. (fn []
+                                (deliver result
+                                         (try [:found (re-find re (with-deadline s regex-budget-ms))]
+                                              (catch Throwable e [:failed (or (ex-message e) (class e))])))))
+                 (.setDaemon true)
+                 (.start))]
+    (or (deref result (* 2 regex-budget-ms) nil)
+        (do (swap! stuck assoc (str re) thread) nil))))
+
+(defn- stuck? [re]
+  (boolean (some-> ^Thread (@stuck (str re)) .isAlive)))
+
 (defn timed-find
   "re-find with a time limit. A match that takes too long, or overflows the
-  stack, is reported on stderr with the rule file and counts as none."
+  stack, is reported on stderr with the rule file and counts as none.
+
+  The deadline ends a match that reads its text. One that does not, such as
+  (?:(?:){9999}){9999}, cannot be stopped, so the caller only stops waiting."
   [re s file]
-  (try
-    (re-find re (with-deadline s regex-budget-ms))
-    (catch Throwable e
+  (let [[status value] (when-not (stuck? re) (find-in-thread re s))]
+    (if (= :found status)
+      value
       (binding [*out* *err*]
-        (println (str "jit-context: regex " (or (ex-message e) (class e)) " in " file ": " re)))
-      nil)))
+        (println (str "jit-context: regex " (or value "cannot be stopped, and is skipped until it ends")
+                      " in " file ": " re))
+        nil))))
 
 ;; ---- named checks ----
 ;; A rule file only selects a check and passes parameters; it never runs a

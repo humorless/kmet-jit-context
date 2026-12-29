@@ -27,7 +27,21 @@
     (is (str/includes? report "timed out after 100 ms in rule.md"))
     (let [before (cpu-ms)]
       (Thread/sleep 1000)
-      (is (< (- (cpu-ms) before) 500) "nothing goes on using the CPU"))))
+      (is (< (- (cpu-ms) before) 500) "nothing goes on using the CPU")))
+  ;; last, because this one does go on: it never reads the text, so the
+  ;; deadline cannot stop it
+  (let [stuck (re-pattern "(?:(?:(?:){1000}){1000}){1000}x")
+        timed #(let [start (System/currentTimeMillis)]
+                 [(timed-find stuck "aaaa") (- (System/currentTimeMillis) start)])
+        [[found report] ms] (timed)
+        [[found-again report-again] ms-again] (timed)]
+    (is (= [nil nil] [found found-again]))
+    (is (< ms 1000) "the caller gets away")
+    (is (str/includes? report "rule.md"))
+    (is (< ms-again 50) "it is not started a second time")
+    (is (str/includes? report-again "rule.md"))
+    (Thread/sleep 5000)
+    (is (> (second (timed)) 100) "it is tried again once it has ended")))
 
 (deftest a-match-that-fails-counts-as-none
   (let [[found report] (timed-find #"(a|b)*c" (str/join (repeat 200000 "a")))]

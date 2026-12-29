@@ -34,7 +34,7 @@ Not tested: the TUI, `/new`, compaction, several rules, `guard` mode.
 
 ## 2026-12-28 — Parse eval source into calls, and share the engine unchanged
 
-Superseded by, for the shared engine: 2026-12-29 — Keep our own rule engine, and stop a slow regex without a thread
+Superseded by, for the shared engine: 2026-12-29 — Keep our own rule engine, and stop a slow regex at its deadline
 
 Before: the spike searched `eval` source for `README.md` next to a writing function.
 Decision: parse the source and turn each file or shell call in it into the facts jit-context's engine takes. Copy `rules.clj` from jit-context unchanged, and load it into the Babashka under kmet, not as an extension namespace.
@@ -58,8 +58,8 @@ Before: project rules came from `<project>/.claude/jit-rules/`, because the engi
 Decision: read `<project>/.kmet/jit-rules/` and `<project>/.kmet/jit-context.edn` instead. `.claude` is no longer read. The engine stays an unchanged copy: `rule_files.clj` asks it for the user's rules, then adds the project's itself.
 Reason: the two agents need different rules, and kmet keeps a project's settings, skills and extensions in `.kmet/`. The cost is using two private functions of the engine, `read-config` and `drop-disabled`; the copy is pinned by its hash, and the unit tests call both.
 
-## 2026-12-29 — Keep our own rule engine, and stop a slow regex without a thread
+## 2026-12-29 — Keep our own rule engine, and stop a slow regex at its deadline
 
 Before: `rules.clj` was an unchanged copy of jit-context's, checked by hash and refreshed with `bb vendor`. It ran each rule regex in a `future` and stopped waiting after 100 ms.
-Decision: edit `rules.clj` here, and remove `bb vendor`, `vendor.edn` and the hash test. Match against a `CharSequence` that throws once the 100 ms have passed. A match that overflows the stack is reported and counts as none too.
-Reason: jit-context 0.5.0 is a TypeScript mod for Claude Code, so there is nothing left to copy. The `future` was made for a hook process that exits after each call; kmet stays open, and in a test a runaway match used 1006 ms of CPU in the second after its time limit. kmet's `spawn` would not help, because Java's regexes ignore an interrupt. The cost is a slower match: about 4 ms instead of 0.2 ms for 100 KB of text. The engine is still loaded into the Babashka under kmet, for `clj-yaml`.
+Decision: edit `rules.clj` here, and remove `bb vendor`, `vendor.edn` and the hash test. Match against a `CharSequence` that throws once the 100 ms have passed. It runs in a daemon thread that the caller leaves after 200 ms, and a regex is not started again while its thread still runs. A match that overflows the stack is reported and counts as none too.
+Reason: jit-context 0.5.0 is a TypeScript mod for Claude Code, so there is nothing left to copy. The `future` was made for a hook process that exits after each call; kmet stays open, and in a test a runaway match used 1006 ms of CPU in the second after its time limit. kmet's `spawn` alone would not help, because Java's regexes ignore an interrupt. The thread is there because a security review found regexes that never read the text, so never meet the deadline: without it, `(?:(?:(?:){1000}){1000}){1000}x` in a cloned project's rule held the caller for 3.2 s. The cost is a slower match: about 4 ms instead of 0.2 ms for 100 KB of text. The engine is still loaded into the Babashka under kmet, for `clj-yaml`.
