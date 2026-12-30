@@ -14,12 +14,14 @@
                    [kmet-jit-context.decide-test]
                    [kmet-jit-context.examples-test]
                    [kmet-jit-context.frontmatter-test]
+                   [kmet-jit-context.real-rules-test]
                    [kmet-jit-context.regex-limit-test]
                    [kmet-jit-context.rule-files-test])
         :task (let [{:keys [fail error]} (t/run-tests 'kmet-jit-context.calls-test
                                                       'kmet-jit-context.decide-test
                                                       'kmet-jit-context.examples-test
                                                       'kmet-jit-context.frontmatter-test
+                                                      'kmet-jit-context.real-rules-test
                                                       'kmet-jit-context.regex-limit-test
                                                       'kmet-jit-context.rule-files-test)]
                 (System/exit (min 1 (+ fail error))))}

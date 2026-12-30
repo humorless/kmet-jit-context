@@ -88,7 +88,7 @@ To undo it, take the row out again, then run `kmet remove git:github.com/humorle
 
 ## Write a rule
 
-A rule is one `.md` file: frontmatter that says when it fires, then the text the agent receives. Its id is the file name without `.md`, or `id:` in the frontmatter.
+A rule is one `.md` file: frontmatter that says when it fires, then the text the agent receives. Its id is the file name without `.md`, or `id:` in the frontmatter. Indent lists under their key, and put regular expressions in single quotes: the frontmatter is [a subset of YAML](#limits).
 
 ### Choose what happens when it fires
 
