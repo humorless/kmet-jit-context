@@ -105,7 +105,9 @@
 (defn- broken-engine! []
   (let [dir (str (fs/create-temp-dir {:prefix "kmet-jit-context-src"}))]
     (fs/copy-tree (fs/path root "src") dir)
-    (spit (str dir "/jit_context/rules.clj") "(")
+    (let [rules (str dir "/jit_context/rules.clj")]
+      ;; as if kmet had moved its YAML parser
+      (spit rules (str/replace (slurp rules) "kmet.app.yaml/parse" "kmet.app.no-yaml/parse")))
     dir))
 
 (defn- print-cases []
@@ -162,6 +164,9 @@
        :calls [["write" {:path "README.md" :content (str/join (repeat 80 "a"))}]]}
       #(and (str/includes? (first (texts %)) "# RULE readme") (not-any? (fn [t] (str/includes? t "RULE slow")) (texts %))
             (= (str/join (repeat 80 "a")) (:readme %)))]
+     ["globs in single quotes, and a comma inside one"
+      {:rules {"readme.md" (str (rule "deny-once" "Edit,Write" "globs: ['**/*.{txt,md}', \"x\"]") "# RULE readme\n")}
+       :calls [write-readme]} before?]
      ["two rules in one eval"
       {:settings only
        :rules (assoc readme "notes.md" (str (rule "deny-once" "Write" "globs: [\"**/notes.md\"]") "# RULE notes\n"))

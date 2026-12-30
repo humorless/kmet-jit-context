@@ -2,10 +2,11 @@
   "Turns one kmet tool call into the facts jit-context matches rules against.
    An eval call is parsed, and each file or shell call in it gives a fact.
 
-   edamame and cheshire are resolved when they are needed: requiring them here
-   keeps kmet v0.6.4 from loading the extension."
+   edamame is resolved when it is needed: requiring it here keeps kmet v0.6.4
+   from loading the extension."
   (:require [babashka.fs :as fs]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [kmet.net.json :as json]))
 
 (def ^:private head-bytes 8192)
 
@@ -97,7 +98,7 @@
   [args]
   (let [edits (arg args :edits)
         edits (if (string? edits)
-                (try ((requiring-resolve 'cheshire.core/parse-string) edits true) (catch Exception _ nil))
+                (try (json/parse-string edits true) (catch Exception _ nil))
                 edits)]
     (->> (conj (if (sequential? edits) (vec edits) []) args)
          (keep #(when (map? %) (arg % :newText :new-text)))

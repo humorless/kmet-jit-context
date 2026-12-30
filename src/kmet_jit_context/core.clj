@@ -2,6 +2,7 @@
   "jit-context for kmet: rule files that reach the agent when they apply."
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
+            [jit-context.rules :as rules]
             [kmet-jit-context.calls :as calls]
             [kmet-jit-context.decide :as decide]
             [kmet-jit-context.rule-files :as rule-files]
@@ -35,18 +36,16 @@
 ;; ---- the engine ----
 
 (defn- load-engine
-  "jit-context.rules needs clj-yaml, which kmet's extension context lacks, so it
-   is loaded into the Babashka underneath."
-  [api]
-  ((requiring-resolve 'clojure.core/load-file) (str (:extension-dir api) "/jit_context/rules.clj"))
-  (let [engine-fn (fn [sym] @(requiring-resolve (symbol "jit-context.rules" (name sym))))]
-    {:load-rules (engine-fn 'load-rules)
-     :load-dir (engine-fn 'load-dir)
-     :read-config (engine-fn 'read-config)
-     :drop-disabled (engine-fn 'drop-disabled)
-     :matches? (engine-fn 'matches?)
-     :run-check (engine-fn 'run-check)
-     :render (engine-fn 'render)}))
+  "The rule engine. Throws when kmet no longer has the YAML parser it uses."
+  []
+  (rules/yaml-parser)
+  {:load-rules rules/load-rules
+   :load-dir rules/load-dir
+   :read-config rules/read-config
+   :drop-disabled rules/drop-disabled
+   :matches? rules/matches?
+   :run-check rules/run-check
+   :render rules/render})
 
 (defn- load-rules [engine api project-dir]
   (rule-files/load-rules engine {:agent-dir (str (:agent-dir api))
@@ -128,7 +127,7 @@
          (str/join "\n\n"))))
 
 (defn- init [api]
-  (let [engine (attempt #(load-engine api))]
+  (let [engine (attempt load-engine)]
     (when engine
       (ext/on-tool api (fn [op next] (hook engine api op next)))
       (ext/on-event api :session-compact

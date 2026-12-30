@@ -34,6 +34,8 @@ Not tested: the TUI, `/new`, compaction, several rules, `guard` mode.
 
 ## 2026-12-28 — Parse eval source into calls, and share the engine unchanged
 
+Superseded by, for loading it into the Babashka under kmet: 2026-12-30 — Read rules with kmet's YAML parser, as ordinary extension code
+
 Superseded by, for the shared engine: 2026-12-29 — Keep our own rule engine, and stop a slow regex at its deadline
 
 Before: the spike searched `eval` source for `README.md` next to a writing function.
@@ -41,6 +43,8 @@ Decision: parse the source and turn each file or shell call in it into the facts
 Reason: command rules are anchored to the start of a command, so they miss `(bash "brepl …")` in raw source, and the search raised false alarms. Of 170 past `eval` calls, 167 parsed, and 223 of 231 file and shell calls had a literal path or command. The engine needs `clj-yaml` and `future`, which kmet v0.6.4 does not give extensions; loaded underneath, the user's five rules matched. The cost is relying on a route kmet does not document. Design: docs/superpowers/specs/2026-12-28-kmet-jit-context-design.md.
 
 ## 2026-12-28 — Resolve edamame and cheshire when they are used
+
+Superseded by, for cheshire: 2026-12-30 — Read rules with kmet's YAML parser, as ordinary extension code
 
 Before: the design says kmet shares `edamame.core` with extensions, so `calls.clj` could require it.
 Decision: `calls.clj` reaches edamame and cheshire with `requiring-resolve` at the time of use, as the engine is reached.
@@ -63,3 +67,9 @@ Reason: the two agents need different rules, and kmet keeps a project's settings
 Before: `rules.clj` was an unchanged copy of jit-context's, checked by hash and refreshed with `bb vendor`. It ran each rule regex in a `future` and stopped waiting after 100 ms.
 Decision: edit `rules.clj` here, and remove `bb vendor`, `vendor.edn` and the hash test. Match against a `CharSequence` that throws once the 100 ms have passed. It runs in a daemon thread that the caller leaves after 200 ms, and a regex is not started again while its thread still runs. A match that overflows the stack is reported and counts as none too.
 Reason: jit-context 0.5.0 is a TypeScript mod for Claude Code, so there is nothing left to copy. The `future` was made for a hook process that exits after each call; kmet stays open, and in a test a runaway match used 1006 ms of CPU in the second after its time limit. kmet's `spawn` alone would not help, because Java's regexes ignore an interrupt. The thread is there because a security review found regexes that never read the text, so never meet the deadline: without it, `(?:(?:(?:){1000}){1000}){1000}x` in a cloned project's rule held the caller for 3.2 s. The cost is a slower match: about 4 ms instead of 0.2 ms for 100 KB of text. The engine is still loaded into the Babashka under kmet, for `clj-yaml`.
+
+## 2026-12-30 — Read rules with kmet's YAML parser, as ordinary extension code
+
+Before: `rules.clj` needed `clj-yaml`, so it was loaded into the Babashka under kmet with `load-file`. JSON came from `cheshire` the same way.
+Decision: require `rules.clj` like any other namespace, read YAML with `kmet.app.yaml` and JSON with `kmet.net.json`. Split `[…]` in `tools` and `globs` ourselves. Refuse frontmatter that kmet's parser would misread without a word. Look the YAML parser up at run time, so that kmet still starts if it is gone.
+Reason: [kmet's maintainer](https://github.com/kmetia/kmet-agent/issues/35) says the old way "only works accidentally", and that `kmet.app.yaml` is internal but can be required. The alternative is a YAML library in `deps.edn`: YAMLStar 0.1.28 is about 15,000 lines and does not find its own parser inside kmet v0.6.4. A comparison with `clj-yaml` found four silent misreadings: a `#` after `''`, a quoted value over two lines, an unknown backslash in double quotes, and a list in line with its key, which would have made a rule without `globs` match every file. The unit tests take kmet v0.6.4 as a dependency and compare with `clj-yaml`.

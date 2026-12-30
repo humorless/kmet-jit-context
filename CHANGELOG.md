@@ -16,6 +16,8 @@ There are no numbered versions yet: `kmet install` gives you the current `main`.
 ### Changed
 
 - **Breaking, 2026-12-29:** a project's rules are read from `<project>/.kmet/jit-rules/` instead of `<project>/.claude/jit-rules/`, and its config from `<project>/.kmet/jit-context.edn`. Move the files; the old place is no longer read, and nothing warns you.
+- **Breaking, 2026-12-30:** the frontmatter is read with kmet's own YAML parser, which knows less of YAML. A list has to be indented under its key, a quoted value has to end on its line, and `[…]` works on one line for `tools` and `globs` only. `/jit-context` names the rules it cannot read.
+- The rule engine runs as ordinary extension code. It no longer depends on a way of loading that kmet does not support.
 
 ### Fixed
 

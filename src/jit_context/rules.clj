@@ -2,9 +2,9 @@
   "Rule files: Markdown with YAML frontmatter that states when a rule fires and
   how. The body is the text injected into the agent's context."
   (:require [babashka.fs :as fs]
-            [clj-yaml.core :as yaml]
             [clojure.edn :as edn]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [clojure.walk :as walk]))
 
 (def tool-names #{"Edit" "Write" "MultiEdit" "Bash" "Read"})
 (def modes #{"context" "deny-once" "guard"})
@@ -29,12 +29,66 @@
 (defn- invalid! [reason]
   (throw (ex-info reason {:reason reason})))
 
+(defn yaml-parser
+  "kmet's own YAML parser. It is internal to kmet, so it is looked up when it
+  is needed: requiring it here would keep kmet from starting if it were gone."
+  []
+  (requiring-resolve 'kmet.app.yaml/parse))
+
+(defn- flow-list
+  "kmet's parser reads a subset of YAML and leaves [a, 'b', \"c\"] a string.
+  Its items when X is one, else X."
+  [x]
+  (if-let [[_ items] (when (string? x) (re-matches #"\[(.*)\]" x))]
+    (mapv (fn [[_ double-quoted single-quoted plain]]
+            (cond double-quoted (edn/read-string double-quoted)
+                  single-quoted (str/replace single-quoted "''" "'")
+                  :else (str/trim plain)))
+          (re-seq #"(\"(?:[^\"\\]|\\.)*\")|'((?:[^']|'')*)'|([^,\s\"'][^,]*)" items))
+    x))
+
+(defn- flow-lists [trigger]
+  (if (map? trigger)
+    (reduce (fn [t k] (if (contains? t k) (update t k flow-list) t)) trigger [:tools :globs])
+    trigger))
+
+(defn- check-quotes!
+  "Refuses a quoted value that kmet's parser would shorten without a word."
+  [line]
+  (when-let [[_ value] (re-matches #"[ -]*(?:[\w-]+: +)?([\"'].*)" line)]
+    (let [[quoted] (or (re-matches #"(\"(?:[^\"\\]|\\[0abtnvfre \"/\\N_LPxuU])*\")\s*(?:#.*)?" value)
+                       (re-matches #"('(?:[^']|'')*')\s*(?:#.*)?" value))
+          quoted (when quoted (re-find #"^(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*')" quoted))]
+      (cond
+        (nil? quoted) (invalid! (str "cannot read the quotes, use single quotes for a backslash: " (str/trim line)))
+        (re-find #"''.* #" quoted) (invalid! (str "cannot read '' before a #: " (str/trim line)))))))
+
+(defn- check-list-indent!
+  "Refuses a list in line with its key: kmet's parser takes it for no list."
+  [line next-line]
+  (when-let [[_ before] (re-matches #"([ -]*)[\w-]+:\s*(?:#.*)?" line)]
+    (when-let [[_ indent] (re-find #"^( *)- " next-line)]
+      (when (= (count before) (count indent))
+        (invalid! (str "indent the list under " (str/trim line)))))))
+
+(defn parse-frontmatter
+  "The frontmatter as a map with keyword keys."
+  [s]
+  (let [lines (remove str/blank? (str/split-lines s))]
+    (run! check-quotes! lines)
+    (dorun (map check-list-indent! lines (rest lines))))
+  (let [m (walk/keywordize-keys ((yaml-parser) s))]
+    (if (sequential? (:triggers m))
+      (update m :triggers (partial mapv flow-lists))
+      m)))
+
 (defn- as-list [x]
   (cond (nil? x) []
         (sequential? x) (vec x)
         :else [x]))
 
 (defn- regex [s field]
+  (when (coll? s) (invalid! (str field " is not text, put it in quotes")))
   (when (some? s)
     (try (re-pattern (str s))
          (catch Exception e (invalid! (str "bad regex in " field ": " (ex-message e)))))))
@@ -118,6 +172,10 @@
 ;; A rule file only selects a check and passes parameters; it never runs a
 ;; command. Project rules arrive with cloned repositories.
 
+(defn- ->port [s]
+  ;; kmet's extension context has no parse-long
+  (try (Long/parseLong (str/trim s)) (catch NumberFormatException _ nil)))
+
 (defn- resolve-in [base p]
   (str (.resolve (fs/path (or base ".")) (str p))))
 
@@ -143,17 +201,17 @@
     {k (parse params)}))
 
 (defn- inside? [path dir]
-  (boolean (and dir (.startsWith (fs/path (fs/canonicalize path)) (fs/path (fs/canonicalize dir))))))
+  (boolean (and dir (fs/starts-with? (fs/canonicalize path) (fs/canonicalize dir)))))
 
 (defn- source-port [src {:keys [tool command cwd project-dir]} {:keys [layer file]}]
   (cond
     (:flag src) (when (and (= "Bash" tool) command)
                   (some-> (timed-find (re-pattern (str "(?:" (:flag src) ")\\s+(\\d+)")) command file)
-                          second parse-long))
+                          second ->port))
     (:file src) (let [f (resolve-in cwd (:file src))]
                   (when (and (fs/regular-file? f)
                              (or (not= :project layer) (inside? f project-dir)))
-                    (try (parse-long (str/trim (slurp f))) (catch Exception _ nil))))
+                    (try (->port (slurp f)) (catch Exception _ nil))))
     :else (:value src)))
 
 (defn- port-open? [port]
@@ -211,7 +269,7 @@
   (let [file (str (fs/absolutize path))
         dir (str (fs/parent file))
         [fm body] (or (split-frontmatter (slurp file)) (invalid! "no frontmatter"))
-        m (try (yaml/parse-string fm)
+        m (try (parse-frontmatter fm)
                (catch Exception e (invalid! (str "bad YAML: " (ex-message e)))))
         _ (when-not (map? m) (invalid! "frontmatter is not a map"))
         mode (some-> (:mode m) name)
@@ -251,7 +309,7 @@
          (sort-by :id)
          vec)))
 
-(defn- read-config [f]
+(defn read-config [f]
   (if-not (fs/regular-file? f)
     {}
     (try (let [m (edn/read-string (slurp (str f)))]
@@ -260,7 +318,7 @@
            (binding [*out* *err*] (println (str "jit-context: ignored " f ": " (ex-message e))))
            {}))))
 
-(defn- drop-disabled
+(defn drop-disabled
   "Removes the rules in the given layers that the config disables."
   [rules {:keys [disable-bundled disable]} layers]
   (let [ids (set (map #(if (keyword? %) (name %) (str %)) (as-list disable)))]
@@ -296,12 +354,12 @@
   (let [abs (fs/absolutize path)
         proj (some-> project-dir fs/absolutize)]
     (str/lower-case
-     (str (if (and proj (.startsWith abs proj)) (fs/relativize proj abs) abs)))))
+     (str (if (and proj (fs/starts-with? abs proj)) (fs/relativize proj abs) abs)))))
 
 (defn- glob-match?
   "Java glob, plus: a leading **/ also matches zero directories."
   [glob candidate]
-  (let [m #(.matches (path-matcher %) (fs/path candidate))]
+  (let [m #(.matches ^java.nio.file.PathMatcher (path-matcher %) (fs/path candidate))]
     (or (m glob)
         (and (str/starts-with? glob "**/") (m (subs glob 3))))))
 

@@ -1,15 +1,25 @@
 {:paths ["src" "test"]
+ ;; What the extension uses from kmet, for the unit tests. The rest of its
+ ;; dependencies are left out.
+ :deps {kmet/app {:git/url "https://github.com/kmetia/kmet-agent.git"
+                  :git/sha "d0b2a40f1eb15bc9a362e37f3339c4e0613d69ee" ; v0.6.4
+                  :deps/root "modules/app"
+                  :exclusions [kmet/ai kmet/sklop metosin/malli dev.weavejester/cljfmt
+                               rewrite-clj/rewrite-clj parinferish/parinferish borkdude/edamame
+                               org.clojure/spec.alpha org.clojure/tools.reader org.babashka/sci]}}
  :tasks
  {test {:doc "Unit tests"
         :requires ([clojure.test :as t]
                    [kmet-jit-context.calls-test]
                    [kmet-jit-context.decide-test]
                    [kmet-jit-context.examples-test]
+                   [kmet-jit-context.frontmatter-test]
                    [kmet-jit-context.regex-limit-test]
                    [kmet-jit-context.rule-files-test])
         :task (let [{:keys [fail error]} (t/run-tests 'kmet-jit-context.calls-test
                                                       'kmet-jit-context.decide-test
                                                       'kmet-jit-context.examples-test
+                                                      'kmet-jit-context.frontmatter-test
                                                       'kmet-jit-context.regex-limit-test
                                                       'kmet-jit-context.rule-files-test)]
                 (System/exit (min 1 (+ fail error))))}

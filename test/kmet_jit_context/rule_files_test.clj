@@ -7,8 +7,8 @@
 (def ^:private engine
   {:load-rules rules/load-rules
    :load-dir rules/load-dir
-   :read-config @#'rules/read-config
-   :drop-disabled @#'rules/drop-disabled})
+   :read-config rules/read-config
+   :drop-disabled rules/drop-disabled})
 
 (def ^:private ^:dynamic *dir* nil)
 

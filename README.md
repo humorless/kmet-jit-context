@@ -186,7 +186,8 @@ This is the only place that reports problems. If the extension itself fails, you
 - **Files written by shell commands**, such as `echo x > README.md`, do not match a file rule.
 - **Rules from a cloned repository** put text in front of your agent, as its `AGENTS.md` does. They cannot run commands, and `inject-file` cannot reach outside the project.
 - **A very slow regular expression** in a rule is stopped after 100 ms and counts as no match. `/jit-context` names the rule. One that repeats without reading any text, such as `(?:(?:){9999}){9999}`, cannot be stopped: your agent goes on, but a CPU core stays busy until it ends.
-- **Loading depends on a detail of kmet.** The rule engine needs a YAML library that kmet does not give to extensions, so it is loaded into the Babashka underneath. kmet does not document this, and a new version may close it. kmet would then start without rules, and `/jit-context` would say so.
+- **The frontmatter is a subset of YAML.** It is read with kmet's own parser, plus `[…]` on one line for `tools` and `globs`. Indent a list under its key, and put regular expressions in single quotes. A rule that cannot be read is skipped, and `/jit-context` gives the reason.
+- **That parser is internal to kmet.** A new version may move it. kmet would then start without rules, and `/jit-context` would say so.
 
 ## Credits
 
@@ -204,7 +205,7 @@ ln -s "$PWD/src" ~/.kmet/agent/extensions/jit-context
 The tasks:
 
 ```sh
-bb test     # unit tests
+bb test     # unit tests; the first run downloads kmet's sources
 bb e2e      # a real kmet against a fake model; needs tmux
 bb lint     # clj-kondo and cljfmt
 ```
